@@ -1,0 +1,76 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version string to stamp into the artifact
+        required: true
+        default: 0.1.0
+  push:
+    branches: [main]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build artifact
+        run: |
+          mkdir -p dist
+          {
+            echo "version=${{ inputs.version || github.sha }}"
+            echo "commit=${{ github.sha }}"
+            echo "built_at=$(date -u +%FT%TZ)"
+          } > dist/build-info.txt
+          cat dist/build-info.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: dist/
+
+  deploy-staging:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://staging.example.invalid
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: dist
+
+      - name: Deploy
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          echo "target host: ${{ vars.TARGET_HOST }}"
+          echo "token length: ${#DEPLOY_TOKEN}"
+          cat dist/build-info.txt
+
+  deploy-production:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://prod.example.invalid
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: dist
+
+      - name: Deploy
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          echo "target host: ${{ vars.TARGET_HOST }}"
+          echo "token length: ${#DEPLOY_TOKEN}"
+          cat dist/build-info.txt
